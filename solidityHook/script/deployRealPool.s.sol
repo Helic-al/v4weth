@@ -27,7 +27,7 @@ contract DeployRealPool is Script {
     
     // ★ ここには【現在デプロイ済みのあなたのHookアドレス】をそのまま入れてください
     // 20260223 10:53 フック更新
-    address constant HOOK_ADDRESS = 0x351d40e706339c7D7588B6F915d62D42510fC080; 
+    address constant HOOK_ADDRESS = 0xd62Ab2bcb08BE4443951964dF35C2061a82d8080; 
 
     address constant WETH_ADDRESS = 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
     address constant USDC_ADDRESS = 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
@@ -46,7 +46,7 @@ contract DeployRealPool is Script {
         Currency token0 = Currency.wrap(WETH_ADDRESS);
         Currency token1 = Currency.wrap(USDC_ADDRESS);
 
-        // IPoolManager manager = IPoolManager(POOL_MANAGER);
+        IPoolManager manager = IPoolManager(POOL_MANAGER);
         
         // あたらしくルーターアドレスが必要な場合にはnewする、それ以外は古いものを渡す
         // PoolModifyLiquidityTest lpRouter = new PoolModifyLiquidityTest(manager);
@@ -67,20 +67,20 @@ contract DeployRealPool is Script {
         });
 
         // 初期価格
-        uint160 startingPrice = 3559540680042583383080960;
+        uint160 startingPrice = 3580201355183756110987264;
         
 
         // // 注意⚠　流動性追加の場合にはinitializeは行わない
-        // manager.initialize(key, startingPrice);
-        // console.log("Dynamic Fee Pool Initialized!");
+        manager.initialize(key, startingPrice);
+        console.log("Dynamic Fee Pool Initialized!");
 
         // 上下約10%の集中流動性レンジを指定
-        int24 tickLower = -200400;
-        int24 tickUpper = -200100;
+        int24 tickLower = -200280;
+        int24 tickUpper = -199980;
 
         // 引き出して戻ってきた資金を再度投入します
-        uint256 amount0Desired = 1.0 ether;
-        uint256 amount1Desired = 2000 * 1e6;
+        uint256 amount0Desired = 0.01 ether;
+        uint256 amount1Desired = 20 * 1e6;
 
         uint128 liquidity = LiquidityAmounts.getLiquidityForAmounts(
             startingPrice,

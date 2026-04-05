@@ -11,7 +11,7 @@ interface IDeltaNeutralHook {
 
 contract DisableProtection is Script {
     // ★ あなたのHookアドレスをここに入力してください
-    address constant HOOK_ADDRESS = 0x351d40e706339c7D7588B6F915d62D42510fC080; 
+    address constant HOOK_ADDRESS = 0xd62Ab2bcb08BE4443951964dF35C2061a82d8080; 
 
     function run() external {
         vm.startBroadcast();

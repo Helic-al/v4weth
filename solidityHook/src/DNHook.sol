@@ -16,17 +16,20 @@ contract DeltaNeutralHook is BaseHook {
 
     address public owner;
     mapping(PoolId => uint160) public lastPrices;
+    mapping(PoolId => uint256) public lastUpdateBlock;
 
-    uint24 public defaultFee = 500;    // 0.05%
-    uint24 public highFee = 50000;     // 5%
-    uint256 public whaleImpactThreshold = 4;
+    uint24 public defaultFee = 300;    // 0.03%
+    uint24 public highFee = 30000;     // 5%
+    uint256 public whaleImpactThreshold = 2; // 流動性の2%以下の注文は通常手数料で通す
+    uint256 public k = 780;
     uint256 public volatilityDivisor = 200;
+    
 
     // ==========================================
     // ★ 追加機能: 初期保護モード (Launch Protection)
     // ==========================================
     bool public launchProtectionEnabled = true; // デプロイ直後は自動的にON
-    uint24 public launchFee = 100000;           // 10% (ボットを確実に赤字にする超高額手数料)
+    uint24 public launchFee = 30000;           // 3% (ボットを確実に赤字にする超高額手数料)
 
     event MarketVolatile(PoolId indexed poolId, uint256 volatilityDiff, uint24 appliedFee);
     event ProtectionDisabled();
@@ -81,6 +84,7 @@ contract DeltaNeutralHook is BaseHook {
         });
     }
 
+    // スワップ前に注文量などに応じて手数料を調整する
     function _beforeSwap(
         address,
         PoolKey calldata key,
@@ -89,7 +93,7 @@ contract DeltaNeutralHook is BaseHook {
     ) internal override returns (bytes4, BeforeSwapDelta, uint24) {
         
         // ==========================================
-        // ★ 保護モードONの場合は、無条件で10%の手数料を適用
+        // ★ 保護モードONの場合は、無条件で3%の手数料を適用
         // ==========================================
         if (launchProtectionEnabled) {
             return (
@@ -104,57 +108,77 @@ contract DeltaNeutralHook is BaseHook {
         // ==========================================
         PoolId poolId = key.toId();
         (uint160 currentSqrtPriceX96, , , ) = poolManager.getSlot0(poolId);
-        uint128 liquidity = poolManager.getLiquidity(poolId);
         uint160 lastSqrtPriceX96 = lastPrices[poolId];
 
         uint24 newFee = defaultFee;
-        bool highFeeTriggered = false;
-
-        if (liquidity > 0) {
-            uint256 absAmount = params.amountSpecified > 0
-                ? uint256(params.amountSpecified)
-                : uint256(-params.amountSpecified);
-
-            uint256 liquidityImpact;
-            if (params.zeroForOne) {
-                liquidityImpact = (absAmount * uint256(currentSqrtPriceX96)) >> 96;
-            } else {
-                liquidityImpact = (absAmount << 96) / uint256(currentSqrtPriceX96);
-            }
-
-            uint256 impactPercentage = (liquidityImpact * 100) / uint256(liquidity);
-            if (impactPercentage >= whaleImpactThreshold) {
-                newFee = highFee;
-                highFeeTriggered = true;
-                emit MarketVolatile(poolId, 0, newFee);
-            }
-        }
-
+ 
         uint256 threshold = lastSqrtPriceX96 / volatilityDivisor;
 
         if (lastSqrtPriceX96 == 0) {
             lastPrices[poolId] = currentSqrtPriceX96;
-        } else {
-            uint256 diff = currentSqrtPriceX96 > lastSqrtPriceX96
+            return (BaseHook.beforeSwap.selector, 
+                    BeforeSwapDeltaLibrary.ZERO_DELTA,
+                    defaultFee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        } 
+
+        
+        uint256 diff = currentSqrtPriceX96 > lastSqrtPriceX96
                 ? currentSqrtPriceX96 - lastSqrtPriceX96
                 : lastSqrtPriceX96 - currentSqrtPriceX96;
 
-            if (!highFeeTriggered && diff > threshold) {
+        if (diff > threshold) {
                 newFee = highFee;
-                highFeeTriggered = true;
                 emit MarketVolatile(poolId, diff, newFee);
+                return (BaseHook.beforeSwap.selector,
+                        BeforeSwapDeltaLibrary.ZERO_DELTA, 
+                        newFee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
             }
 
-            if (diff > threshold || highFeeTriggered) {
-                lastPrices[poolId] = currentSqrtPriceX96;
+        uint128 liquidity = poolManager.getLiquidity(poolId);
+
+        if (liquidity == 0) {
+            return (
+                BaseHook.beforeSwap.selector,
+                BeforeSwapDeltaLibrary.ZERO_DELTA,
+                defaultFee | LPFeeLibrary.OVERRIDE_FEE_FLAG
+            );
+        } else {
+            uint256 absAmount = params.amountSpecified > 0
+                ? uint256(params.amountSpecified)
+                : uint256(-params.amountSpecified);
+
+            // 現在のプール内の概算トークン料を取得
+            uint256 virtualInventory;
+            if (params.zeroForOne) {
+                virtualInventory = (uint256(liquidity) * uint256(currentSqrtPriceX96)) >>96; 
+            } else {
+                virtualInventory = (uint256(liquidity) << 96) / uint256(currentSqrtPriceX96);
             }
+
+            // whaleImpactThresholdを超えていたら段階的に手数料を高く設定
+            // TODO: ここの手数料をステップではなく二次近似したシグモイドで実装
+            uint256 impactPercentage = (absAmount * 100) / virtualInventory;
+
+            if (impactPercentage  >= whaleImpactThreshold) {
+              uint256 excess = impactPercentage - whaleImpactThreshold;
+              uint256 calcFee = uint256(defaultFee) + (k * excess * excess);
+              newFee = calcFee > uint256(highFee) ? highFee : uint24(calcFee);
+              emit MarketVolatile(poolId, 0, newFee);
+              return (BaseHook.beforeSwap.selector,
+                      BeforeSwapDeltaLibrary.ZERO_DELTA,
+                      newFee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+            }
+
+            // ここまでreturnなく到達した場合にのみlastPriceを保存する場合がある
+            if (block.number > lastUpdateBlock[poolId] + 10) {
+              lastPrices[poolId] = currentSqrtPriceX96;
+              lastUpdateBlock[poolId] = block.number;
+            }
+
+            return (BaseHook.beforeSwap.selector,
+                    BeforeSwapDeltaLibrary.ZERO_DELTA, 
+                    defaultFee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
         }
-
-        return (
-            BaseHook.beforeSwap.selector,
-            BeforeSwapDeltaLibrary.ZERO_DELTA,
-            newFee | LPFeeLibrary.OVERRIDE_FEE_FLAG
-        );
     }
 
     // ==========================================

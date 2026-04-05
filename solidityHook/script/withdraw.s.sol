@@ -19,7 +19,7 @@ contract WithdrawRealPool is Script {
     address constant POOL_MANAGER = 0xe54aCE66bD482c5781c9F69f89273586975FFcAC;
     
     // ★ あなたのHookアドレス
-    address constant HOOK_ADDRESS = 0x351d40e706339c7D7588B6F915d62D42510fC080;     
+    address constant HOOK_ADDRESS = 0xCcA659978f100f6cFdF9de3fd8D7158534330080;     
     // ★ 【超重要】前回のログに出力されたルーターアドレスをここに貼ってください
     address constant OLD_ROUTER = 0x264C16Cd53412181c83B518e72d01a57ebfcF2bD; 
 
@@ -48,7 +48,7 @@ contract WithdrawRealPool is Script {
             
         // ★ あなたがArbiscanのログで確認した正確な流動性（liquidity）の数値
         // これをそのままマイナスにして全額引き出します
-        uint128 exactLiquidity = 3312036312811000;
+        uint128 exactLiquidity = 50337889707319;
 
         console.log("Withdrawing liquidity...");
 

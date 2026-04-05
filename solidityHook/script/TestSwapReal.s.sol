@@ -21,7 +21,7 @@ contract TestSwapReal is Script {
     address constant POOL_MANAGER = 0xe54aCE66bD482c5781c9F69f89273586975FFcAC;
     
     // ★ あなたのHookアドレスを忘れずに入力してください
-    address constant HOOK_ADDRESS = 0x25962c0d49b701932A9D7FD36C50A897e263c080; 
+    address constant HOOK_ADDRESS = 0xd62Ab2bcb08BE4443951964dF35C2061a82d8080; 
     
     address constant WETH_ADDRESS = 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
     address constant USDC_ADDRESS = 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
@@ -51,11 +51,16 @@ contract TestSwapReal is Script {
         console.log("Swap Router deployed at:", address(swapRouter));
 
         // 極小額 0.0001 WETH (約30円分) をルーターにApprove
-        uint256 swapAmount = 0.0001 ether;
+        uint256 swapAmount = 0.009 ether;
         IERC20(WETH_ADDRESS).approve(address(swapRouter), type(uint256).max);
 
+        // uint256 swapAmount = 15*1e6;
+        // IERC20(USDC_ADDRESS).approve(address(swapRouter), type(uint256).max);
+
+
         // WETH(Token0) を支払って USDC(Token1) を受け取る
-        bool zeroForOne = true;
+        bool zeroForOne = true; // wethを送る場合
+        // bool zeroForOne = false; // usdcを送る場合
         
         SwapParams memory params = SwapParams({
             zeroForOne: zeroForOne,
